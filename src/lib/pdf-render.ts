@@ -21,7 +21,9 @@ export async function renderPageToDataUrl(doc: PDFDocumentProxy, pageNumber: num
   const canvas = document.createElement("canvas");
   canvas.width = Math.ceil(viewport.width);
   canvas.height = Math.ceil(viewport.height);
-  await page.render({ canvas, viewport }).promise;
+  // White background: the canvas starts transparent, and JPEG turns
+  // transparent pixels black, so pages came out as black squares.
+  await page.render({ canvas, viewport, background: "#ffffff" }).promise;
   // No page.cleanup() here: the preview and a thumbnail can render the same
   // page at once, and cleaning up mid-render stalls the other one.
   return canvas.toDataURL("image/jpeg", 0.82);

@@ -1,4 +1,5 @@
 "use client";
+import { DEFAULT_DEPARTMENT, DEFAULT_INDUSTRY_PARTNER, DEFAULT_LOCATION } from "@/lib/logbook-defaults";
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
@@ -107,11 +108,11 @@ function FillLogbookForm() {
     registration_number: "",
     program_name: "",
     semester: "",
-    location: "",
-    industry_partner_name: "",
+    location: DEFAULT_LOCATION,
+    industry_partner_name: DEFAULT_INDUSTRY_PARTNER,
     ojt_start_date: "",
     ojt_end_date: "",
-    department: "",
+    department: DEFAULT_DEPARTMENT,
     designation: "",
     supervisor_name: "",
     phone_number: "",
@@ -130,7 +131,7 @@ function FillLogbookForm() {
   const [date, setDate] = useState(initial.date ?? getTodayDate());
   const [startTime, setStartTime] = useState(initial.startTime ?? "09:00 AM");
   const [endTime, setEndTime] = useState(initial.endTime ?? "05:00 PM");
-  const [department, setDepartment] = useState(initial.department ?? "");
+  const [department, setDepartment] = useState(initial.department || DEFAULT_DEPARTMENT);
   const [designation, setDesignation] = useState(initial.designation ?? "");
 
   // Content
@@ -235,12 +236,15 @@ function FillLogbookForm() {
           setProfile((prev) => ({
             ...prev,
             ...parsed,
+            location: parsed.location || prev.location,
+            industry_partner_name: parsed.industry_partner_name || prev.industry_partner_name,
+            department: parsed.department || prev.department,
             learner_name: parsed.learner_name || storedName || prev.learner_name,
             phone_number: parsed.phone_number || storedMobile || prev.phone_number,
             email_id: storedLoginEmail || parsed.email_id || prev.email_id,
             ojt_start_date: parsed.ojt_start_date ? (formatDateDDMMYYYY(parsed.ojt_start_date) || parsed.ojt_start_date) : prev.ojt_start_date,
           }));
-          if (parsed.department && !department) setDepartment(parsed.department);
+          if (parsed.department && (!department || department === DEFAULT_DEPARTMENT)) setDepartment(parsed.department);
           if (parsed.designation && !designation) setDesignation(parsed.designation);
         } else if (storedName || storedMobile || storedLoginEmail) {
           setProfile((prev) => ({
@@ -272,7 +276,7 @@ function FillLogbookForm() {
                 ojt_start_date: p.ojt_start_date ? (formatDateDDMMYYYY(p.ojt_start_date) || p.ojt_start_date) : prev.ojt_start_date,
                 ojt_end_date: p.ojt_end_date ? (formatDateDDMMYYYY(p.ojt_end_date) || p.ojt_end_date) : prev.ojt_end_date,
               }));
-              if (p.department && !department) setDepartment(p.department);
+              if (p.department && (!department || department === DEFAULT_DEPARTMENT)) setDepartment(p.department);
               if (p.designation && !designation) setDesignation(p.designation);
             }
           }

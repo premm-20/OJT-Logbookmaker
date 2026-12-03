@@ -9,17 +9,18 @@ import {
   CheckCircle,
   AlertCircle,
 } from "lucide-react";
+import { DEFAULT_DEPARTMENT, DEFAULT_INDUSTRY_PARTNER, DEFAULT_LOCATION } from "@/lib/logbook-defaults";
 
 const INITIAL_PROFILE: ProfileFormData = {
   learner_name: "",
   registration_number: "",
   program_name: "",
   semester: "",
-  location: "",
-  industry_partner_name: "",
+  location: DEFAULT_LOCATION,
+  industry_partner_name: DEFAULT_INDUSTRY_PARTNER,
   ojt_start_date: "",
   ojt_end_date: "",
-  department: "",
+  department: DEFAULT_DEPARTMENT,
   designation: "",
   supervisor_name: "",
   phone_number: "",
@@ -54,6 +55,9 @@ export default function ProfilePage() {
         setProfile((prev) => ({
           ...prev,
           ...parsed,
+          location: parsed.location || prev.location,
+          industry_partner_name: parsed.industry_partner_name || prev.industry_partner_name,
+          department: parsed.department || prev.department,
           learner_name: parsed.learner_name || storedName || prev.learner_name,
           phone_number: parsed.phone_number || storedMobile || prev.phone_number,
           email_id: storedLoginEmail || parsed.email_id || prev.email_id,

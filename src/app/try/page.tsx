@@ -13,6 +13,7 @@ import {
   FileText,
   FileUp,
   Info,
+  LayoutGrid,
   Loader2,
   RotateCcw,
   Sparkles,
@@ -28,6 +29,9 @@ import type { ExtractedDayEntry } from "@/lib/types";
 import { cn, ensureSpecialAchievements, formatDateLong } from "@/lib/utils";
 import { normalizeEmail } from "@/lib/auth/config";
 import { getWorkingDaysYmd, MAX_LOGBOOK_DAYS } from "@/lib/working-days";
+import { DEFAULT_DEPARTMENT, DEFAULT_INDUSTRY_PARTNER, DEFAULT_LOCATION } from "@/lib/logbook-defaults";
+import PdfPageEditor from "@/components/pdf-page-editor";
+import { applyPagePlan, type PlanItem } from "@/lib/pdf-page-plan";
 
 /**
  * No-login logbook maker: write every day from a PRD, or sort pasted daily
@@ -98,8 +102,8 @@ const EMPTY_DETAILS: Details = {
   registration_number: "",
   program_name: "",
   semester: "",
-  location: "",
-  industry_partner_name: "",
+  location: DEFAULT_LOCATION,
+  industry_partner_name: DEFAULT_INDUSTRY_PARTNER,
   phone_number: "",
   email_id: "",
 };
@@ -130,7 +134,7 @@ export default function TryPage() {
   const [endDate, setEndDate] = useState("");
   const [startTime, setStartTime] = useState("09:00");
   const [endTime, setEndTime] = useState("17:00");
-  const [department, setDepartment] = useState("");
+  const [department, setDepartment] = useState(DEFAULT_DEPARTMENT);
   const [designation, setDesignation] = useState("");
   const [details, setDetails] = useState<Details>(EMPTY_DETAILS);
   const [showDetails, setShowDetails] = useState(true);
@@ -145,6 +149,11 @@ export default function TryPage() {
   const [error, setError] = useState("");
   const [days, setDays] = useState<GuestDay[]>([]);
   const [pdfBusy, setPdfBusy] = useState<"download" | "preview" | null>(null);
+  // Page edits (deleted pages, added images); null = the logbook as written.
+  const [pagePlan, setPagePlan] = useState<PlanItem[] | null>(null);
+  // The logbook opened in the page editor; null while it is closed.
+  const [editorPdf, setEditorPdf] = useState<Uint8Array | null>(null);
+  const [editorBusy, setEditorBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const resultRef = useRef<HTMLElement>(null);
 
@@ -268,6 +277,7 @@ export default function TryPage() {
         throw new Error(mode === "prd" ? "No working days in that range. Try different dates." : "Couldn't find any entries in your notes.");
       }
       setDays(generated);
+      setPagePlan(null);
       setStatus("done");
       window.setTimeout(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
     } catch (err) {
@@ -399,7 +409,8 @@ export default function TryPage() {
     setPdfBusy(mode);
     setError("");
     try {
-      const url = URL.createObjectURL(new Blob([(await buildPdf()) as BlobPart], { type: "application/pdf" }));
+      const bytes = await applyPagePlan(await buildPdf(), pagePlan);
+      const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
       if (mode === "preview") {
         window.open(url, "_blank", "noopener");
       } else {
@@ -415,6 +426,19 @@ export default function TryPage() {
       setError("Couldn't build the PDF. Please try again.");
     } finally {
       setPdfBusy(null);
+    }
+  }
+
+  /** Opens the page editor on the logbook as it is now. */
+  async function openPageEditor() {
+    setEditorBusy(true);
+    setError("");
+    try {
+      setEditorPdf(await buildPdf());
+    } catch {
+      setError("Couldn't build the PDF. Please try again.");
+    } finally {
+      setEditorBusy(false);
     }
   }
 
@@ -718,9 +742,21 @@ export default function TryPage() {
                   <CheckCircle2 className="h-5 w-5 text-[oklch(0.8_0.12_155)]" aria-hidden />
                   {days.length} days written
                 </h2>
-                <p className="mt-1 text-sm text-primary-100/80">Read through and edit any day below, then download.</p>
+                <p className="mt-1 text-sm text-primary-100/80">
+                  Read through and edit any day below, then download.
+                  {pagePlan && " Your page edits are included."}
+                </p>
               </div>
               <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={openPageEditor}
+                  disabled={editorBusy || !!pdfBusy}
+                  className="flex h-11 cursor-pointer items-center gap-2 rounded-xl bg-white/10 px-4 text-sm font-semibold text-white ring-1 ring-inset ring-white/20 hover:bg-white/15 disabled:opacity-60"
+                >
+                  {editorBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <LayoutGrid className="h-4 w-4" aria-hidden />}
+                  Edit pages
+                </button>
                 <button
                   type="button"
                   onClick={() => openPdf("preview")}
@@ -784,6 +820,7 @@ export default function TryPage() {
               onClick={() => {
                 if (window.confirm("Clear these days and start again?")) {
                   setDays([]);
+                  setPagePlan(null);
                   setStatus("idle");
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }
@@ -796,6 +833,19 @@ export default function TryPage() {
           </section>
         )}
       </main>
+
+      {editorPdf && (
+        <PdfPageEditor
+          basePdf={editorPdf}
+          plan={pagePlan}
+          onChange={setPagePlan}
+          onPreview={() => openPdf("preview")}
+          onDownload={() => openPdf("download")}
+          busy={pdfBusy}
+          dayCount={days.length}
+          onClose={() => setEditorPdf(null)}
+        />
+      )}
     </div>
   );
 }
