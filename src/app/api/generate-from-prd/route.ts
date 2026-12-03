@@ -27,11 +27,11 @@ function parseDateFlexible(dateStr: string): Date | null {
   return isNaN(parsed.getTime()) ? null : parsed;
 }
 
-function getWorkingDays(startDate: string, endDate: string): Date[] {
+function getWorkingDays(startDate: string, endDate: string, skipDates: string[] = []): Date[] {
   const start = parseDateFlexible(startDate);
   const end = parseDateFlexible(endDate);
   if (!start || !end) return [];
-  return getWorkingDaysBetween(start, end);
+  return getWorkingDaysBetween(start, end, MAX_LOGBOOK_DAYS, skipDates);
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -272,6 +272,7 @@ export async function POST(req: Request) {
       customPrompt: rawCustomPrompt = "",
       chunkStart,
       chunkSize,
+      skipDates: rawSkipDates,
     } = body as {
       prdText: string;
       startDate: string;
@@ -283,7 +284,12 @@ export async function POST(req: Request) {
       customPrompt?: string;
       chunkStart?: number;
       chunkSize?: number;
+      skipDates?: unknown;
     };
+    // Extra days off chosen by the student, as YYYY-MM-DD.
+    const skipDates = Array.isArray(rawSkipDates)
+      ? rawSkipDates.filter((d): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 400)
+      : [];
     const customPrompt = typeof rawCustomPrompt === "string" ? rawCustomPrompt.trim().slice(0, 2000) : "";
 
     if (!prdText?.trim()) {
@@ -299,7 +305,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const workingDays = getWorkingDays(startDate, endDate);
+    const workingDays = getWorkingDays(startDate, endDate, skipDates);
     if (workingDays.length === 0) {
       return NextResponse.json(
         { success: false, error: "No working days found in the selected range." },

@@ -54,50 +54,34 @@ function wrapText(text: string, font: any, size: number, maxWidth: number): stri
   return lines;
 }
 
-function drawParagraph(
-  page: any,
-  text: string,
-  font: any,
-  defaultSize: number,
-  x: number,
-  startY: number,
-  maxWidth: number,
-  defaultLineHeight: number,
-  maxHeight: number
-) {
-  if (!text) return;
-  const rawLines = text.split("\n");
+/**
+ * Draws text inside one box of a day page. `top` is where the box's blue
+ * header ends and `bottom` where the box ends, both in points from the top
+ * of the page (measured from the template). Text starts below the header and
+ * shrinks until every line fits above the bottom edge.
+ */
+function drawBoxText(page: any, text: string, font: any, x: number, width: number, top: number, bottom: number) {
+  if (!text || !text.trim()) return;
+  const { height } = page.getSize();
+  const rawLines = text.split(/\r?\n/);
+  const LINE_RATIO = 17 / 12.5;
 
-  let size = defaultSize;
-  let lineHeight = defaultLineHeight;
-  let allLines: string[] = [];
-
-  // Auto-shrink font size if text exceeds maxHeight so all user content fits
-  while (size >= 7.5) {
-    allLines = [];
-    for (const rawLine of rawLines) {
-      const wrapped = wrapText(rawLine, font, size, maxWidth);
-      allLines.push(...wrapped);
-    }
-    const totalH = allLines.length * lineHeight;
-    if (totalH <= maxHeight || size <= 7.5) {
-      break;
-    }
-    size = +(size - 0.5).toFixed(1);
-    lineHeight = +(size * (defaultLineHeight / defaultSize)).toFixed(1);
+  let size = 12.5;
+  let lines: string[] = [];
+  for (; size >= 6.5; size = +(size - 0.25).toFixed(2)) {
+    lines = rawLines.flatMap((line) => wrapText(line, font, size, width));
+    const firstBaseline = top + size * 0.8 + 4;
+    const lastBaseline = firstBaseline + (lines.length - 1) * size * LINE_RATIO;
+    if (lastBaseline + size * 0.25 + 3 <= bottom) break;
   }
-
-  let currentY = startY;
-  for (const line of allLines) {
-    if (startY - currentY + lineHeight > maxHeight) break;
-    page.drawText(line, {
-      x,
-      y: currentY,
-      size,
-      font,
-      color: rgb(0.12, 0.15, 0.2),
-    });
-    currentY -= lineHeight;
+  size = Math.max(size, 6.5);
+  const lineHeight = size * LINE_RATIO;
+  let baseline = top + size * 0.8 + 4;
+  for (const line of lines) {
+    // Even at the smallest size, never draw past the box.
+    if (baseline + size * 0.25 + 3 > bottom) break;
+    page.drawText(line, { x, y: height - baseline, size, font, color: rgb(0.12, 0.15, 0.2) });
+    baseline += lineHeight;
   }
 }
 
@@ -286,19 +270,19 @@ export async function stampLogbook(
     }
 
     // Box 1: My Space (Clean readable 10.5pt, line-height 14.5, fits comfortably inside vector bounds)
-    drawParagraph(page, entry.mySpace, font, 12.5, 52, height - 186, 485, 17, 142);
+    drawBoxText(page, entry.mySpace, font, 52, 485, 172, 332.9);
 
     // Box 2: Tasks Carried Out Today
-    drawParagraph(page, entry.tasksCarriedOut, font, 12.5, 52, height - 378, 485, 17, 108);
+    drawBoxText(page, entry.tasksCarriedOut, font, 52, 485, 368.3, 488.1);
 
     // Box 3: Key Learnings / Observations
-    drawParagraph(page, entry.keyLearningObservations, font, 12.5, 52, height - 534, 485, 17, 60);
+    drawBoxText(page, entry.keyLearningObservations, font, 52, 485, 526.3, 596.9);
 
     // Box 4: Tools, Equipment, Technology or Techniques Used
-    drawParagraph(page, entry.toolsTechnologyUsed, font, 12.5, 52, height - 662, 255, 17, 115);
+    drawBoxText(page, entry.toolsTechnologyUsed, font, 52, 255, 650.9, 780.9);
 
     // Box 5: Special Achievements
-    drawParagraph(page, entry.specialAchievements, font, 12.5, 323, height - 662, 218, 17, 115);
+    drawBoxText(page, entry.specialAchievements, font, 323, 218, 650.9, 780.9);
 
     if (!pagesToExport.includes(pageIndex)) {
       pagesToExport.push(pageIndex);

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
+  CalendarX,
   CheckCircle2,
   ChevronDown,
   ClipboardPaste,
@@ -17,6 +18,7 @@ import {
   Loader2,
   RotateCcw,
   Sparkles,
+  X,
 } from "lucide-react";
 import BrandMark from "@/components/brand-mark";
 import { extractTextFromFile } from "@/lib/file-extractor";
@@ -28,7 +30,7 @@ import { buildLogbookPdf, type ProfileData, type SingleDayData } from "@/lib/pdf
 import type { ExtractedDayEntry } from "@/lib/types";
 import { cn, ensureSpecialAchievements, formatDateLong } from "@/lib/utils";
 import { normalizeEmail } from "@/lib/auth/config";
-import { getWorkingDaysYmd, MAX_LOGBOOK_DAYS } from "@/lib/working-days";
+import { getWorkingDaysYmd, MAX_LOGBOOK_DAYS, toYmd } from "@/lib/working-days";
 import { DEFAULT_DEPARTMENT, DEFAULT_END_TIME, DEFAULT_INDUSTRY_PARTNER, DEFAULT_LOCATION, DEFAULT_PROGRAM, DEFAULT_START_TIME } from "@/lib/logbook-defaults";
 import PdfPageEditor from "@/components/pdf-page-editor";
 import { applyPagePlan, type PlanItem } from "@/lib/pdf-page-plan";
@@ -41,12 +43,13 @@ import { applyPagePlan, type PlanItem } from "@/lib/pdf-page-plan";
  */
 
 /** `count` working dates (Mon-Sat) from `start` (YYYY-MM-DD), as DD-MM-YYYY. */
-function workingDates(start: string, count: number): string[] {
+function workingDates(start: string, count: number, skip: string[] = []): string[] {
+  const skipped = new Set(skip);
   const [y, m, d] = start.split("-").map(Number);
   const cur = new Date(y, (m || 1) - 1, d || 1);
   const out: string[] = [];
   while (out.length < count && Number.isFinite(cur.getTime())) {
-    if (cur.getDay() !== 0) {
+    if (cur.getDay() !== 0 && !skipped.has(toYmd(cur))) {
       out.push(`${String(cur.getDate()).padStart(2, "0")}-${String(cur.getMonth() + 1).padStart(2, "0")}-${cur.getFullYear()}`);
     }
     cur.setDate(cur.getDate() + 1);
@@ -55,8 +58,8 @@ function workingDates(start: string, count: number): string[] {
 }
 
 /** Number of logbook days from start to end (YYYY-MM-DD): Mon-Sat, with some Saturdays skipped to fit the pages. */
-function countWorkingDays(start: string, end: string): number {
-  return getWorkingDaysYmd(start, end).length;
+function countWorkingDays(start: string, end: string, skip: string[] = []): number {
+  return getWorkingDaysYmd(start, end, MAX_LOGBOOK_DAYS, skip).length;
 }
 
 // Days per request and requests at a time. Small requests each finish well
@@ -134,6 +137,32 @@ export default function TryPage() {
   const [endDate, setEndDate] = useState("");
   const [startTime, setStartTime] = useState(DEFAULT_START_TIME);
   const [endTime, setEndTime] = useState(DEFAULT_END_TIME);
+  // Extra days off (YYYY-MM-DD), on top of Sundays.
+  const [skipDates, setSkipDates] = useState<string[]>([]);
+  const [skipInput, setSkipInput] = useState("");
+  const [skipNotice, setSkipNotice] = useState("");
+  // Days only count inside the chosen range.
+  const activeSkips = skipDates.filter((d) => (!startDate || d >= startDate) && (!endDate || d <= endDate));
+  const plannedDays = startDate && endDate ? countWorkingDays(startDate, endDate, activeSkips) : 0;
+  // Saturdays left out so the days fit the logbook's pages.
+  const saturdaysDropped =
+    startDate && endDate ? getWorkingDaysYmd(startDate, endDate, Infinity, activeSkips).length - plannedDays : 0;
+
+  function addSkipDate(value: string) {
+    setSkipNotice("");
+    if (!value) return;
+    const [y, m, d] = value.split("-").map(Number);
+    if (new Date(y, m - 1, d).getDay() === 0) {
+      setSkipNotice("That's a Sunday, which is already skipped.");
+      return;
+    }
+    if ((startDate && value < startDate) || (endDate && value > endDate)) {
+      setSkipNotice("Pick a day between the start and end dates.");
+      return;
+    }
+    setSkipDates((prev) => (prev.includes(value) ? prev : [...prev, value].sort()));
+    setSkipInput("");
+  }
   const [department, setDepartment] = useState(DEFAULT_DEPARTMENT);
   const [designation, setDesignation] = useState("");
   const [details, setDetails] = useState<Details>(EMPTY_DETAILS);
@@ -246,7 +275,7 @@ export default function TryPage() {
       setStatus("writing");
       let resultDays: ExtractedDayEntry[];
       if (mode === "prd") {
-        const total = countWorkingDays(startDate, endDate);
+        const total = countWorkingDays(startDate, endDate, activeSkips);
         if (total === 0) throw new Error("No working days in that range. Try different dates.");
         if (total > MAX_LOGBOOK_DAYS) throw new Error(`Too many days (${total}) even after skipping Saturdays. Maximum is ${MAX_LOGBOOK_DAYS} working days.`);
         resultDays = await writeInParts(prdText, total);
@@ -261,7 +290,7 @@ export default function TryPage() {
         resultDays = result.days as ExtractedDayEntry[];
       }
 
-      const fallbackDates = mode === "paste" && startDate ? workingDates(startDate, resultDays.length) : [];
+      const fallbackDates = mode === "paste" && startDate ? workingDates(startDate, resultDays.length, activeSkips) : [];
       const generated: GuestDay[] = resultDays.map((d, i) => {
         const tasks = join(d.tasksCarriedOutToday);
         return {
@@ -313,6 +342,7 @@ export default function TryPage() {
               customPrompt: customPrompt.trim(),
               chunkStart,
               chunkSize: DAYS_PER_REQUEST,
+              skipDates: activeSkips,
             }),
           });
           const result = await res.json().catch(() => ({}));
@@ -642,7 +672,7 @@ export default function TryPage() {
           <StepTitle n={3} id="step-dates">Project dates</StepTitle>
           <p className="mt-1 text-sm text-surface-600">
             {mode === "prd"
-              ? `One entry is written for every day except Sundays, up to ${MAX_LOGBOOK_DAYS} days. If the dates have more days than that, a few Saturdays are skipped.`
+              ? `One entry is written for every day except Sundays, up to ${MAX_LOGBOOK_DAYS} days. If the dates have more days than that, a few Saturdays are skipped too.`
               : "Optional. Used for the cover page, and to date any day your notes don't give a date for."}
           </p>
           <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -670,6 +700,63 @@ export default function TryPage() {
               <label htmlFor="g-desig" className={labelClass}>Designation</label>
               <input id="g-desig" value={designation} placeholder="e.g. Project Developer" onChange={(e) => setDesignation(e.target.value)} className={inputClass} />
             </div>
+          </div>
+
+          {/* Extra days off, on top of the Sundays that are always skipped */}
+          <div className="mt-5 border-t border-surface-100 pt-5">
+            <h3 className="text-sm font-semibold text-surface-900">Skip days</h3>
+            <p className="mt-0.5 text-sm text-surface-600">
+              Sundays are skipped automatically. Add any other day with no logbook entry, like a holiday or leave.
+            </p>
+            <div className="mt-3 flex flex-wrap items-end gap-2">
+              <div>
+                <label htmlFor="g-skip" className="sr-only">Day to skip</label>
+                <input
+                  id="g-skip"
+                  type="date"
+                  value={skipInput}
+                  min={startDate || undefined}
+                  max={endDate || undefined}
+                  onChange={(e) => setSkipInput(e.target.value)}
+                  className={cn(inputClass, "w-auto")}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => addSkipDate(skipInput)}
+                disabled={!skipInput}
+                className="flex h-[42px] cursor-pointer items-center gap-1.5 rounded-xl bg-primary-700 px-3.5 text-sm font-semibold text-white hover:bg-primary-800 disabled:cursor-default disabled:opacity-50"
+              >
+                <CalendarX className="h-4 w-4" aria-hidden />
+                Skip day
+              </button>
+            </div>
+            {skipNotice && <p className="mt-2 text-sm text-[oklch(0.5_0.16_25)]">{skipNotice}</p>}
+            {skipDates.length > 0 && (
+              <ul className="mt-3 flex flex-wrap gap-2" aria-label="Days skipped">
+                {skipDates.map((d) => (
+                  <li key={d} className="flex items-center gap-1 rounded-full bg-surface-100 py-1 pl-3 pr-1 text-sm text-surface-800 ring-1 ring-surface-200">
+                    {formatDateLong(d)}
+                    <button
+                      type="button"
+                      onClick={() => setSkipDates((prev) => prev.filter((x) => x !== d))}
+                      aria-label={`Don't skip ${formatDateLong(d)}`}
+                      className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-surface-500 hover:bg-surface-200 hover:text-surface-900"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {startDate && endDate && (
+              <p className="mt-3 text-sm font-medium text-surface-700">
+                {plannedDays} logbook {plannedDays === 1 ? "day" : "days"}
+                {saturdaysDropped > 0 &&
+                  ` (${saturdaysDropped} ${saturdaysDropped === 1 ? "Saturday" : "Saturdays"} also left out to fit the ${MAX_LOGBOOK_DAYS} pages)`}
+                {plannedDays > MAX_LOGBOOK_DAYS ? ` — too many, the logbook holds ${MAX_LOGBOOK_DAYS}. Skip more days.` : ""}
+              </p>
+            )}
           </div>
         </section>
 
