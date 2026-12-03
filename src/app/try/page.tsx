@@ -422,7 +422,8 @@ export default function TryPage() {
         a.remove();
       }
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch {
+    } catch (err) {
+      console.error("[logbook] PDF build failed:", err);
       setError("Couldn't build the PDF. Please try again.");
     } finally {
       setPdfBusy(null);
@@ -435,7 +436,8 @@ export default function TryPage() {
     setError("");
     try {
       setEditorPdf(await buildPdf());
-    } catch {
+    } catch (err) {
+      console.error("[logbook] PDF build failed:", err);
       setError("Couldn't build the PDF. Please try again.");
     } finally {
       setEditorBusy(false);

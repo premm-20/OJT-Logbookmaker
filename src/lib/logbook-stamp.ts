@@ -152,13 +152,58 @@ function formatTimeAMPM(timeStr: string): string {
   return `${String(displayHours).padStart(2, "0")}:${minutes} ${derivedPeriod}`;
 }
 
+// Symbols the PDF fonts can't draw, with plain stand-ins. Anything else they
+// can't draw (emoji, other scripts) is left out rather than failing the PDF.
+const SYMBOL_STAND_INS: Record<string, string> = {
+  "→": "->", "➡": "->", "⇒": "=>", "←": "<-", "⇐": "<=", "↔": "<->",
+  "↑": "^", "↓": "v", "₹": "Rs.", "≤": "<=", "≥": ">=", "≠": "!=",
+  "≈": "~", "✓": "", "✔": "", "✅": "", "☑": "", "❌": "x", "✗": "x",
+  "●": "•", "▪": "•", "◦": "-", "‣": "-", "⁃": "-",
+  " ": " ", " ": " ", "​": "", "‌": "", "‍": "", "﻿": "", "\t": " ",
+};
+
+/** Text the PDF's standard fonts (WinAnsi) can draw. */
+function pdfSafeText(text: string, drawable: Set<number>): string {
+  let out = "";
+  for (const ch of text.normalize("NFKC")) {
+    if (ch === "\n" || ch === "\r") {
+      out += ch;
+      continue;
+    }
+    const standIn = SYMBOL_STAND_INS[ch];
+    if (standIn !== undefined) {
+      out += standIn;
+      continue;
+    }
+    if (drawable.has(ch.codePointAt(0)!)) out += ch;
+  }
+  // Tidy spaces left where characters were dropped, keeping line breaks.
+  return out.replace(/ {2,}/g, " ").replace(/ +\n/g, "\n");
+}
+
+/** A copy of `obj` with every string field made safe for the PDF fonts. */
+function withPdfSafeStrings<T extends object>(obj: T, drawable: Set<number>): T {
+  const copy = { ...obj } as Record<string, unknown>;
+  for (const [key, value] of Object.entries(copy)) {
+    if (typeof value === "string") copy[key] = pdfSafeText(value, drawable);
+  }
+  return copy as T;
+}
+
 export async function stampLogbook(
   templateBytes: ArrayBuffer | Uint8Array,
-  { mode = "complete", entries = [], profile }: { mode?: "single" | "complete"; entries?: SingleDayEntry[]; profile?: ProfileData }
+  options: { mode?: "single" | "complete"; entries?: SingleDayEntry[]; profile?: ProfileData }
 ): Promise<Uint8Array> {
   const srcDoc = await PDFDocument.load(templateBytes);
   const font = await srcDoc.embedFont(StandardFonts.Helvetica);
   const fontBold = await srcDoc.embedFont(StandardFonts.HelveticaBold);
+
+  // Pasted notes often hold arrows, ticks, emoji or the rupee sign, which the
+  // standard fonts can't draw; pdf-lib throws on them and no PDF is made.
+  const drawable = new Set([...font.getCharacterSet()].filter((c) => fontBold.getCharacterSet().includes(c)));
+  const mode = options.mode ?? "complete";
+  const entries = (options.entries ?? []).map((e) => withPdfSafeStrings(e, drawable));
+  const profile = options.profile ? withPdfSafeStrings(options.profile, drawable) : undefined;
 
   // Track which pages to include in the output PDF
   const pagesToExport: number[] = [];
