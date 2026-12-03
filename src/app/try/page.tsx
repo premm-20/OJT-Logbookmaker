@@ -29,7 +29,7 @@ import type { ExtractedDayEntry } from "@/lib/types";
 import { cn, ensureSpecialAchievements, formatDateLong } from "@/lib/utils";
 import { normalizeEmail } from "@/lib/auth/config";
 import { getWorkingDaysYmd, MAX_LOGBOOK_DAYS } from "@/lib/working-days";
-import { DEFAULT_DEPARTMENT, DEFAULT_END_TIME, DEFAULT_INDUSTRY_PARTNER, DEFAULT_LOCATION, DEFAULT_START_TIME } from "@/lib/logbook-defaults";
+import { DEFAULT_DEPARTMENT, DEFAULT_END_TIME, DEFAULT_INDUSTRY_PARTNER, DEFAULT_LOCATION, DEFAULT_PROGRAM, DEFAULT_START_TIME } from "@/lib/logbook-defaults";
 import PdfPageEditor from "@/components/pdf-page-editor";
 import { applyPagePlan, type PlanItem } from "@/lib/pdf-page-plan";
 
@@ -100,7 +100,7 @@ const DETAIL_FIELDS: { key: keyof Details; label: string; placeholder: string; t
 const EMPTY_DETAILS: Details = {
   learner_name: "",
   registration_number: "",
-  program_name: "",
+  program_name: DEFAULT_PROGRAM,
   semester: "",
   location: DEFAULT_LOCATION,
   industry_partner_name: DEFAULT_INDUSTRY_PARTNER,
