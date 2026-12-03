@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 import { formatDateLong } from "@/lib/utils";
 
 /**
@@ -101,6 +101,38 @@ function drawParagraph(
   }
 }
 
+/** Right end of the answer lines on the Learner's Details page. */
+const LINE_END = 496;
+
+/** Largest size, up to `preferred`, at which `text` fits in `maxWidth` points (never below 6). */
+function fitFontSize(text: string, font: PDFFont, preferred: number, maxWidth: number): number {
+  let size = preferred;
+  while (size > 6 && font.widthOfTextAtSize(text, size) > maxWidth) size -= 0.25;
+  return size;
+}
+
+/** Below this size a value on a full-width line is split over two lines. */
+const MIN_ONE_LINE_SIZE = 8.5;
+/** Largest size for a value split over two lines (both must fit in one row). */
+const TWO_LINE_MAX_SIZE = 9.5;
+
+/** Splits text at the space that makes the two halves closest in width. */
+function splitInTwo(text: string, font: PDFFont): [string, string] {
+  const words = text.split(" ");
+  let best: [string, string] = [text, ""];
+  let bestDiff = Infinity;
+  for (let i = 1; i < words.length; i++) {
+    const a = words.slice(0, i).join(" ");
+    const b = words.slice(i).join(" ");
+    const diff = Math.abs(font.widthOfTextAtSize(a, 10) - font.widthOfTextAtSize(b, 10));
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = [a, b];
+    }
+  }
+  return best;
+}
+
 function formatTimeAMPM(timeStr: string): string {
   if (!timeStr) return "";
   const cleaned = timeStr.trim();
@@ -136,40 +168,35 @@ export async function stampLogbook(
     const page3 = srcDoc.getPage(2);
     const { height } = page3.getSize();
 
-    if (profile.learner_name) {
-      const nameSize = profile.learner_name.length > 28 ? 10 : 11.5;
-      page3.drawText(profile.learner_name, { x: 175, y: height - 553, size: nameSize, font: fontBold, color: rgb(0.05, 0.05, 0.15) });
-    }
-    if (profile.registration_number) {
-      page3.drawText(profile.registration_number, { x: 175, y: height - 583, size: 11, font: fontBold, color: rgb(0.05, 0.05, 0.15) });
-    }
-    if (profile.ojt_start_date) {
-      const dateStr = formatDateLong(profile.ojt_start_date) || profile.ojt_start_date;
-      const dateSize = dateStr.length > 13 ? 9.5 : 10.5;
-      page3.drawText(dateStr, { x: 375, y: height - 583, size: dateSize, font: fontBold, color: rgb(0.05, 0.05, 0.15) });
-    }
-    if (profile.program_name) {
-      const progSize = profile.program_name.length > 34 ? 9.5 : 11;
-      page3.drawText(profile.program_name, { x: 175, y: height - 613, size: progSize, font: fontBold, color: rgb(0.05, 0.05, 0.15) });
-    }
-    if (profile.semester) {
-      page3.drawText(profile.semester, { x: 140, y: height - 643, size: 11, font: fontBold, color: rgb(0.05, 0.05, 0.15) });
-    }
-    if (profile.location) {
-      const locSize = profile.location.length > 32 ? 9 : profile.location.length > 22 ? 10 : 11;
-      page3.drawText(profile.location, { x: 247, y: height - 643, size: locSize, font: fontBold, color: rgb(0.05, 0.05, 0.15) });
-    }
-    if (profile.industry_partner_name) {
-      const indSize = profile.industry_partner_name.length > 30 ? 9.5 : 11;
-      page3.drawText(profile.industry_partner_name, { x: 202, y: height - 673, size: indSize, font: fontBold, color: rgb(0.05, 0.05, 0.15) });
-    }
-    if (profile.phone_number) {
-      page3.drawText(profile.phone_number, { x: 140, y: height - 755, size: 11.5, font: fontBold, color: rgb(0.05, 0.05, 0.15) });
-    }
-    if (profile.email_id) {
-      const mailSize = profile.email_id.length > 25 ? 10 : 11.5;
-      page3.drawText(profile.email_id, { x: 325, y: height - 755, size: mailSize, font: fontBold, color: rgb(0.05, 0.05, 0.15) });
-    }
+    // Each value starts at its usual size and shrinks until it fits the
+    // space before the next label or the end of the line (x = 496).
+    const ink = rgb(0.05, 0.05, 0.15);
+    // Long values on full-width lines go on two lines rather than getting tiny.
+    const put = (text: string | undefined, x: number, fromTop: number, size: number, right: number, canWrap = false) => {
+      const value = (text || "").trim().replace(/\s+/g, " ");
+      if (!value) return;
+      const width = right - x;
+      const oneLine = fitFontSize(value, fontBold, size, width);
+      const y = height - fromTop;
+      if (!canWrap || oneLine >= MIN_ONE_LINE_SIZE || !value.includes(" ")) {
+        page3.drawText(value, { x, y, size: oneLine, font: fontBold, color: ink });
+        return;
+      }
+      const [first, second] = splitInTwo(value, fontBold);
+      const twoLine = Math.min(fitFontSize(first, fontBold, TWO_LINE_MAX_SIZE, width), fitFontSize(second, fontBold, TWO_LINE_MAX_SIZE, width));
+      page3.drawText(first, { x, y: y + twoLine + 1, size: twoLine, font: fontBold, color: ink });
+      page3.drawText(second, { x, y, size: twoLine, font: fontBold, color: ink });
+    };
+
+    put(profile.learner_name, 175, 553, 11.5, LINE_END, true);
+    put(profile.registration_number, 175, 583, 11, 312);
+    if (profile.ojt_start_date) put(formatDateLong(profile.ojt_start_date) || profile.ojt_start_date, 375, 583, 10.5, LINE_END);
+    put(profile.program_name, 175, 613, 11, LINE_END, true);
+    put(profile.semester, 140, 643, 11, 196);
+    put(profile.location, 247, 643, 11, LINE_END, true);
+    put(profile.industry_partner_name, 202, 673, 11, LINE_END, true);
+    put(profile.phone_number, 140, 755, 11.5, 272);
+    put(profile.email_id, 325, 755, 11.5, 454);
 
     if (mode === "complete") {
       pagesToExport.push(2);
