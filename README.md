@@ -2,7 +2,7 @@
 
 Makes a filled-in OJT (On-the-Job Training) logbook PDF. Upload a PRD to have every working day
 written by AI, or paste your own daily notes to have them sorted into the logbook sections. There is
-no sign-in: the home page is the logbook maker.
+no sign-in; instead the whole site is behind a PIN (`SITE_PIN`), so only people who know it can use it.
 
 ## Features
 
@@ -40,6 +40,7 @@ npm run dev                  # http://localhost:3000
 ### Environment variables
 
 ```env
+SITE_PIN=1234                             # asked for before anything else; nobody gets in when unset
 ADMIN_PASSWORD=long_unique_password       # admin portal; admin login is refused when unset
 AUTH_SECRET=long_random_string            # optional: signs the admin token
 DATABASE_URL=postgresql://user:password@ep-xyz.neon.tech/neondb?sslmode=require
@@ -47,7 +48,7 @@ GEMINI_API_KEYS=key_one,key_two           # one or more, comma separated
 OPENROUTER_API_KEYS=key_one               # optional backup pool
 ```
 
-The app builds without any of these. Without `DATABASE_URL` requests are not saved (the logbook is
+The app builds without any of these, but the site stays locked until `SITE_PIN` is set. Without `DATABASE_URL` requests are not saved (the logbook is
 still made); without AI keys, users paste their own key on the page.
 
 ### Database
@@ -84,6 +85,7 @@ src/
 ├── app/
 │   ├── page.tsx                  # Home: the logbook maker (try/page.tsx)
 │   ├── try/page.tsx              # Logbook maker: details, PRD or notes, dates, result
+│   ├── pin/page.tsx              # PIN screen shown before anything else
 │   ├── admin/page.tsx            # Admin portal
 │   ├── api-key/page.tsx          # Add your own AI key
 │   └── api/                      # generate-from-prd, extract-logbook, submissions, prd, admin/*
@@ -100,7 +102,7 @@ src/
 │   ├── pdf-render.ts             # Page thumbnails
 │   ├── auth/                     # Admin token, rate limiting, email checks
 │   └── ai.ts                     # AI key pool
-└── proxy.ts                      # Old /dashboard, /login, /signup links go to the home page
+└── proxy.ts                      # PIN gate for every page and API; old links go home
 ```
 
 ## Deployment
