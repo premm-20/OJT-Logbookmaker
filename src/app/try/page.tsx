@@ -29,7 +29,7 @@ import type { ExtractedDayEntry } from "@/lib/types";
 import { cn, ensureSpecialAchievements, formatDateLong } from "@/lib/utils";
 import { normalizeEmail } from "@/lib/auth/config";
 import { getWorkingDaysYmd, MAX_LOGBOOK_DAYS } from "@/lib/working-days";
-import { DEFAULT_DEPARTMENT, DEFAULT_INDUSTRY_PARTNER, DEFAULT_LOCATION } from "@/lib/logbook-defaults";
+import { DEFAULT_DEPARTMENT, DEFAULT_END_TIME, DEFAULT_INDUSTRY_PARTNER, DEFAULT_LOCATION, DEFAULT_START_TIME } from "@/lib/logbook-defaults";
 import PdfPageEditor from "@/components/pdf-page-editor";
 import { applyPagePlan, type PlanItem } from "@/lib/pdf-page-plan";
 
@@ -132,8 +132,8 @@ export default function TryPage() {
   const [dragOver, setDragOver] = useState(false);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
-  const [startTime, setStartTime] = useState("09:00");
-  const [endTime, setEndTime] = useState("17:00");
+  const [startTime, setStartTime] = useState(DEFAULT_START_TIME);
+  const [endTime, setEndTime] = useState(DEFAULT_END_TIME);
   const [department, setDepartment] = useState(DEFAULT_DEPARTMENT);
   const [designation, setDesignation] = useState("");
   const [details, setDetails] = useState<Details>(EMPTY_DETAILS);

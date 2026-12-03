@@ -249,8 +249,8 @@ function extractMetadataFromChunk(chunk: string, defaultDayNum: number) {
   }
 
   // Timings with AM/PM
-  let startTime = "09:00 AM";
-  let endTime = "05:00 PM";
+  let startTime = "09:30 AM";
+  let endTime = "07:30 PM";
   const timeMatch = chunk.match(
     /(?:timing[s]?|hours?|time)\s*:\s*(\d{1,2}:\d{2}(?:\s*[ap]m)?)\s*(?:to|-)\s*(\d{1,2}:\d{2}(?:\s*[ap]m)?)/i
   );
