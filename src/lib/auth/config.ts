@@ -22,11 +22,3 @@ export function normalizeMobile(mobile: unknown): string {
 export function isUniversityEmail(email: string): boolean {
   return UNIVERSITY_EMAIL_REGEX.test(email);
 }
-
-/** Only allow same-origin relative redirects after sign in. */
-export function safeNextPath(next: unknown): string {
-  if (typeof next !== "string" || !next.startsWith("/") || next.startsWith("//")) {
-    return "/dashboard";
-  }
-  return next;
-}

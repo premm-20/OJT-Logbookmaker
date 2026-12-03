@@ -1,4 +1,4 @@
-import AdminPage from "../dashboard/admin/page";
+import AdminPage from "@/components/admin-panel";
 
 export default function AdminRoute() {
   return (

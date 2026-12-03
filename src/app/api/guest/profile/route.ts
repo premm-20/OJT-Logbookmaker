@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
-import { clientIp } from "@/lib/auth/session";
+import { clientIp } from "@/lib/auth/client-ip";
 import { rateLimit } from "@/lib/auth/rate-limit";
 import { isUniversityEmail, normalizeEmail, UNIVERSITY_DOMAIN_LABEL } from "@/lib/auth/config";
 import { ensureGuestTables, GUEST_TTL_DAYS, purgeExpiredGuests } from "@/lib/guest-db";
