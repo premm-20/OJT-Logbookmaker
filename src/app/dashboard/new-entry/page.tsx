@@ -476,7 +476,7 @@ function FillLogbookForm() {
         ok: true,
         payload: sanitizedDays,
         dayCount: sanitizedDays.length,
-        message: `Generated ${sanitizedDays.length} working-day entries (Sundays skipped).`,
+        message: `Generated ${sanitizedDays.length} working-day entries (Sundays skipped, plus a few Saturdays if needed to fit the logbook).`,
       };
     });
     if (!started) setPrdLocalError("Another generation is still running. Wait for it to finish.");

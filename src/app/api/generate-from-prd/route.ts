@@ -3,12 +3,14 @@ import { NextResponse } from "next/server";
 import { clientIp } from "@/lib/auth/client-ip";
 import { rateLimit } from "@/lib/auth/rate-limit";
 import type { ExtractedDayEntry } from "@/lib/types";
+import { getWorkingDays as getWorkingDaysBetween, MAX_LOGBOOK_DAYS } from "@/lib/working-days";
 
 // This route only does AI generation — file text is extracted client-side.
 // No native Node.js file-parsing modules needed here.
 
 // ─────────────────────────────────────────────────────────────
-// Working-day helper: Monday–Saturday, skip Sundays
+// Working-day helper: Monday–Saturday, skip Sundays (and some Saturdays
+// when the range has more working days than the logbook has pages)
 // ─────────────────────────────────────────────────────────────
 function parseDateFlexible(dateStr: string): Date | null {
   if (!dateStr) return null;
@@ -26,21 +28,10 @@ function parseDateFlexible(dateStr: string): Date | null {
 }
 
 function getWorkingDays(startDate: string, endDate: string): Date[] {
-  const days: Date[] = [];
   const start = parseDateFlexible(startDate);
   const end = parseDateFlexible(endDate);
   if (!start || !end) return [];
-
-  const current = new Date(start <= end ? start : end);
-  const targetEnd = new Date(start <= end ? end : start);
-
-  while (current <= targetEnd) {
-    if (current.getDay() !== 0) {
-      days.push(new Date(current));
-    }
-    current.setDate(current.getDate() + 1);
-  }
-  return days;
+  return getWorkingDaysBetween(start, end);
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -315,11 +306,11 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
-    if (workingDays.length > 76) {
+    if (workingDays.length > MAX_LOGBOOK_DAYS) {
       return NextResponse.json(
         {
           success: false,
-          error: `Too many days (${workingDays.length}). Maximum is 76 working days.`,
+          error: `Too many days (${workingDays.length}) even after skipping Saturdays. Maximum is ${MAX_LOGBOOK_DAYS} working days.`,
         },
         { status: 400 }
       );

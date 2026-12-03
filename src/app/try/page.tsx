@@ -27,6 +27,7 @@ import { buildLogbookPdf, type ProfileData, type SingleDayData } from "@/lib/pdf
 import type { ExtractedDayEntry } from "@/lib/types";
 import { cn, ensureSpecialAchievements, formatDateLong } from "@/lib/utils";
 import { normalizeEmail } from "@/lib/auth/config";
+import { getWorkingDaysYmd, MAX_LOGBOOK_DAYS } from "@/lib/working-days";
 
 /**
  * No-login logbook maker: write every day from a PRD, or sort pasted daily
@@ -49,18 +50,9 @@ function workingDates(start: string, count: number): string[] {
   return out;
 }
 
-/** Number of working days (Mon-Sat) from start to end, both YYYY-MM-DD. */
+/** Number of logbook days from start to end (YYYY-MM-DD): Mon-Sat, with some Saturdays skipped to fit the pages. */
 function countWorkingDays(start: string, end: string): number {
-  const [y1, m1, d1] = start.split("-").map(Number);
-  const [y2, m2, d2] = end.split("-").map(Number);
-  const cur = new Date(y1, m1 - 1, d1);
-  const last = new Date(y2, m2 - 1, d2);
-  let n = 0;
-  while (cur <= last && n < 1000) {
-    if (cur.getDay() !== 0) n++;
-    cur.setDate(cur.getDate() + 1);
-  }
-  return n;
+  return getWorkingDaysYmd(start, end).length;
 }
 
 // Days per request and requests at a time. Small requests each finish well
@@ -247,7 +239,7 @@ export default function TryPage() {
       if (mode === "prd") {
         const total = countWorkingDays(startDate, endDate);
         if (total === 0) throw new Error("No working days in that range. Try different dates.");
-        if (total > 76) throw new Error(`Too many days (${total}). Maximum is 76 working days.`);
+        if (total > MAX_LOGBOOK_DAYS) throw new Error(`Too many days (${total}) even after skipping Saturdays. Maximum is ${MAX_LOGBOOK_DAYS} working days.`);
         resultDays = await writeInParts(prdText, total);
       } else {
         const res = await fetch("/api/extract-logbook", {
@@ -624,7 +616,7 @@ export default function TryPage() {
           <StepTitle n={3} id="step-dates">Project dates</StepTitle>
           <p className="mt-1 text-sm text-surface-600">
             {mode === "prd"
-              ? "One entry is written for every day except Sundays, up to 76 days."
+              ? `One entry is written for every day except Sundays, up to ${MAX_LOGBOOK_DAYS} days. If the dates have more days than that, a few Saturdays are skipped.`
               : "Optional. Used for the cover page, and to date any day your notes don't give a date for."}
           </p>
           <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
