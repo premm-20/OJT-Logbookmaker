@@ -111,8 +111,8 @@ function fitFontSize(text: string, font: PDFFont, preferred: number, maxWidth: n
   return size;
 }
 
-/** Below this size a value on a full-width line is split over two lines. */
-const MIN_ONE_LINE_SIZE = 8.5;
+/** Long values shrink on one line; only below this size are they split over two lines. */
+const MIN_ONE_LINE_SIZE = 6.5;
 /** Largest size for a value split over two lines (both must fit in one row). */
 const TWO_LINE_MAX_SIZE = 9.5;
 
@@ -171,7 +171,7 @@ export async function stampLogbook(
     // Each value starts at its usual size and shrinks until it fits the
     // space before the next label or the end of the line (x = 496).
     const ink = rgb(0.05, 0.05, 0.15);
-    // Long values on full-width lines go on two lines rather than getting tiny.
+    // Long values shrink to fit one line; extremely long ones go on two lines.
     const put = (text: string | undefined, x: number, fromTop: number, size: number, right: number, canWrap = false) => {
       const value = (text || "").trim().replace(/\s+/g, " ");
       if (!value) return;
